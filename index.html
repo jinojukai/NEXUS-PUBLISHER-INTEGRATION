@@ -1,1 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>NEXUS AI</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,Arial,sans-serif;background:#090d18;color:#eef2ff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 0%,#17264b 0,transparent 35%),#090d18}
+    .wrap{max-width:900px;margin:auto;padding:28px 18px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+    .brand{font-weight:800;letter-spacing:.16em;color:#9db8ff}.panel{border:1px solid #283653;background:#111a2cdd;border-radius:18px;padding:22px;box-shadow:0 18px 60px #0005}
+    h1{font-size:clamp(26px,5vw,42px);margin:0 0 8px}.muted{color:#9baac8}.field{width:100%;padding:13px 14px;border:1px solid #344361;border-radius:10px;background:#0b1323;color:#fff;margin:7px 0 12px}
+    button{border:0;border-radius:10px;padding:12px 17px;background:#6488ff;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+    .secondary{background:#263653}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.hidden{display:none!important}
+    #messages{height:48vh;min-height:260px;overflow:auto;padding:12px;background:#0b1323;border:1px solid #263653;border-radius:12px;margin:16px 0}
+    .msg{padding:12px 14px;border-radius:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%}.user{background:#233b70;margin-left:auto}.assistant{background:#1a2941}
+    .status{min-height:22px;color:#a9bbdf;font-size:13px;margin-top:10px}
+    @media(max-width:600px){.wrap{padding:18px 12px}.panel{padding:16px}.top{align-items:flex-start}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><div class="brand">NEXUS / AI</div><span class="muted">Publisher Integration</span></header>
+    <section class="panel">
+      <h1>Trợ lý NEXUS AI</h1>
+      <p class="muted">Đăng nhập để trò chuyện. Khóa OpenAI được giữ an toàn ở máy chủ, không đặt trong trình duyệt.</p>
+      <div id="auth">
+        <label for="email">Email</label><input class="field" id="email" type="email" autocomplete="email" placeholder="you@example.com">
+        <label for="password">Mật khẩu</label><input class="field" id="password" type="password" autocomplete="current-password" placeholder="Mật khẩu Supabase">
+        <div class="row"><button id="signIn">Đăng nhập</button><button class="secondary" id="signUp">Tạo tài khoản</button></div>
+      </div>
+      <div id="chat" class="hidden">
+        <div class="row"><span id="who" class="muted"></span><button class="secondary" id="signOut">Đăng xuất</button></div>
+        <div id="messages" aria-live="polite"></div>
+        <label for="prompt">Tin nhắn</label>
+        <textarea class="field" id="prompt" rows="3" placeholder="Nhập câu hỏi..."></textarea>
+        <button id="send">Gửi tin nhắn</button>
+      </div>
+      <div id="status" class="status" role="status"></div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Điền URL project và anon/publishable key của Supabase tại đây.
+    const SUPABASE_URL = "YOUR_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const FUNCTION_NAME = "nexus-chat";
+    const statusEl = document.getElementById("status");
+    const authEl = document.getElementById("auth");
+    const chatEl = document.getElementById("chat");
+    const messagesEl = document.getElementById("messages");
+    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    function status(message){statusEl.textContent=message}
+    function addMessage(role,text){const el=document.createElement("div");el.className="msg "+role;el.textContent=text;messagesEl.appendChild(el);messagesEl.scrollTop=messagesEl.scrollHeight}
+    async function refresh(){
+      const {data:{session}}=await client.auth.getSession();
+      authEl.classList.toggle("hidden",!!session);chatEl.classList.toggle("hidden",!session);
+      document.getElementById("who").textContent=session?.user?.email||"";
+    }
+    async function authenticate(mode){
+      const email=document.getElementById("email").value.trim();
+      const password=document.getElementById("password").value;
+      if(!email||!password){status("Vui lòng nhập email và mật khẩu.");return}
+      status("Đang xử lý...");
+      const result=mode==="signup"
+        ? await client.auth.signUp({email,password})
+        : await client.auth.signInWithPassword({email,password});
+      if(result.error){status(result.error.message);return}
+      status(mode==="signup"?"Đã gửi yêu cầu tạo tài khoản. Kiểm tra email nếu cần xác nhận.":"Đăng nhập thành công.");
+      await refresh();
+    }
+    document.getElementById("signIn").onclick=()=>authenticate("signin");
+    document.getElementById("signUp").onclick=()=>authenticate("signup");
+    document.getElementById("signOut").onclick=async()=>{await client.auth.signOut();messagesEl.replaceChildren();status("Đã đăng xuất.");await refresh()};
+    document.getElementById("send").onclick=async()=>{
+      const prompt=document.getElementById("prompt").value.trim();
+      if(!prompt)return;
+      const {data:{session}}=await client.auth.getSession();
+      if(!session){status("Phiên đăng nhập đã hết hạn.");await refresh();return}
+      addMessage("user",prompt);document.getElementById("prompt").value="";
+      const send=document.getElementById("send");send.disabled=true;status("NEXUS AI đang trả lời...");
+      try{
+        const response=await fetch(SUPABASE_URL+"/functions/v1/"+FUNCTION_NAME,{
+          method:"POST",headers:{ "Content-Type":"application/json","Authorization":"Bearer "+session.access_token,"apikey":SUPABASE_ANON_KEY },
+          body:JSON.stringify({message:prompt})
+        });
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.error||"Yêu cầu không thành công.");
+        addMessage("assistant",data.reply||"Không có nội dung trả lời.");
+        status("Hoàn tất.");
+      }catch(error){status(error.message||"Có lỗi kết nối.");}
+      finally{send.disabled=false}
+    };
+    client.auth.onAuthStateChange(()=>refresh());
+    if(SUPABASE_URL.startsWith("https://")&&SUPABASE_ANON_KEY!=="YOUR_SUPABASE_ANON_KEY")refresh();
+    else status("Cần cấu hình SUPABASE_URL và SUPABASE_ANON_KEY trước khi sử dụng.");
+  </script>
+</body>
+</html>
