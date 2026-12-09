@@ -1,20 +1,38 @@
 /**
- * Versioned contracts shared by NEXUS backend services.
- * Keep this file dependency-free so each service can adopt it independently.
- * Runtime authentication, authorization, validation, and signature checks
- * must still happen at each service boundary.
+ * Versioned, dependency-free contracts shared by NEXUS backend services.
+ * These types do not authenticate callers or verify provider evidence.
+ * Every service must perform runtime schema validation and authorization.
  */
 
 export type NexusService =
   | "publisher"
   | "link"
   | "ads"
+  | "wallet"
+  | "currency"
   | "payment"
+  | "bank"
+  | "api"
+  | "token"
+  | "codex"
+  | "storage"
   | "nexus-ai";
+
+export type NexusCurrency = "USD" | "VND";
+
+export type NexusEventType =
+  | "ads.reward.candidate.v1"
+  | "wallet.reward.approved.v1"
+  | "wallet.reward.rejected.v1"
+  | "currency.quote.created.v1"
+  | "payment.withdrawal.requested.v1"
+  | "payment.withdrawal.reviewed.v1"
+  | "payment.provider.status_verified.v1"
+  | "security.credential.revoked.v1";
 
 export type NexusEventEnvelope<TData> = {
   event_id: string;
-  event_type: string;
+  event_type: NexusEventType | string;
   event_version: number;
   occurred_at: string;
   producer: NexusService;
@@ -22,6 +40,42 @@ export type NexusEventEnvelope<TData> = {
   correlation_id: string;
   data: TData;
 };
+
+/** Monetary values are exact decimal strings, never JS floating-point values. */
+export type NexusMoneyAmount = {
+  amount: string;
+  currency: NexusCurrency;
+};
+
+/** A quote is informational and must never directly mutate a wallet or payout. */
+export type NexusCurrencyQuote = {
+  quote_id: string;
+  source: NexusMoneyAmount;
+  target: NexusMoneyAmount;
+  rate: string;
+  rate_source: string;
+  observed_at: string;
+  expires_at: string;
+  rounding: "HALF_UP";
+};
+
+export type NexusRewardCandidate = {
+  provider_event_id: string;
+  user_id: string;
+  campaign_id: string;
+  reward: NexusMoneyAmount;
+  verification_reference: string;
+};
+
+export type NexusWithdrawalStatus =
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "processing"
+  | "paid"
+  | "failed"
+  | "cancelled";
 
 export type NexusApiSuccess<TData> = {
   ok: true;
@@ -49,7 +103,13 @@ export type NexusAuditAction =
   | "permission.changed"
   | "campaign.reviewed"
   | "reward.approved"
-  | "payout.reviewed";
+  | "reward.rejected"
+  | "withdrawal.requested"
+  | "withdrawal.reviewed"
+  | "withdrawal.reconciled"
+  | "currency.quote.created"
+  | "provider.webhook.verified"
+  | "credential.revoked";
 
 export type NexusAuditRecord = {
   audit_id: string;
@@ -65,12 +125,16 @@ export type NexusAuditRecord = {
 
 /**
  * Basic shape validation only. Callers must additionally validate UUIDs,
- * timestamps, authorization, and domain-specific data with a schema library
- * or equivalent server-side validator.
+ * timestamp freshness, signature/replay evidence, money precision,
+ * authorization, and domain-specific payloads.
  */
 export function isNexusEventEnvelope(value: unknown): value is NexusEventEnvelope<unknown> {
   if (typeof value !== "object" || value === null) return false;
   const event = value as Record<string, unknown>;
+  const services: NexusService[] = [
+    "publisher", "link", "ads", "wallet", "currency", "payment",
+    "bank", "api", "token", "codex", "storage", "nexus-ai",
+  ];
   return (
     typeof event.event_id === "string" &&
     event.event_id.length > 0 &&
@@ -79,7 +143,7 @@ export function isNexusEventEnvelope(value: unknown): value is NexusEventEnvelop
     Number.isInteger(event.event_version) &&
     typeof event.occurred_at === "string" &&
     typeof event.producer === "string" &&
-    ["publisher", "link", "ads", "payment", "nexus-ai"].includes(event.producer) &&
+    services.includes(event.producer as NexusService) &&
     (typeof event.actor_id === "string" || event.actor_id === null) &&
     typeof event.correlation_id === "string" &&
     event.correlation_id.length > 0 &&
