@@ -42,7 +42,14 @@ Build the shared NEXUS backend foundation behind the existing applications. This
 | Publisher | Publisher-facing account workflows | Ad-provider secrets or payout execution |
 | Link | Link records, destination validation, link analytics | Campaign approval, wallet balances |
 | Ads | Advertisers, campaigns, review, provider event verification | Link destination administration, payout execution |
-| Payment | Payout requests and provider outcomes | Ad campaign management or direct browser balance writes |
+| Ads | Advertisers, campaigns, callback verification, reward candidates | Wallet approval or payout execution |
+| Wallet | Internal reward ledger bridge and idempotent event intake | Cash custody or direct browser writes |
+| Currency | USD/VND quote calculation and freshness metadata | Balance mutation or FX execution |
+| Payment | Withdrawal requests and provider outcomes | Ad campaign management or direct browser balance writes |
+| Bank | Authorized provider adapter boundary | Bank credential collection or unlicensed transfers |
+| API/Token | Authenticated contracts and scoped service identities | Business-domain approval or shared master credentials |
+| Codex | Authorized bounded automation | Self-approval or financial execution |
+| Storage | Generation metadata and private output access | Wallet or payment authority |
 | NEXUS AI | Authorized orchestration and explanations | Bypassing service permissions or self-approving actions |
 
 ## Standard API response envelope
